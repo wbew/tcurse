@@ -1,5 +1,6 @@
 use chrono::{Local, NaiveDate};
 use clap::{Parser, Subcommand};
+use std::cmp::Ordering;
 use std::env;
 use tcurse::ApiClient;
 
@@ -65,7 +66,9 @@ async fn checkin(client: &ApiClient, notes: Option<String>, remove: bool) -> Res
         }
     }
 
-    let visit = client.create_or_update_visit(me.id, &date, notes.as_deref()).await?;
+    let visit = client
+        .create_or_update_visit(me.id, &date, notes.as_deref())
+        .await?;
 
     println!("Checked in for {}", visit.date);
     if let Some(n) = visit.notes {
@@ -84,7 +87,13 @@ async fn get_checked_in(client: &ApiClient, date: Option<String>) -> Result<(), 
     NaiveDate::parse_from_str(&date_str, "%Y-%m-%d")
         .map_err(|_| "Invalid date format. Use YYYY-MM-DD".to_string())?;
 
-    let visits = client.get_visits(&date_str).await?;
+    let mut visits = client.get_visits(&date_str).await?;
+    visits.sort_by(|a, b| match (&a.created_at, &b.created_at) {
+        (Some(a_time), Some(b_time)) => a_time.cmp(b_time),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => a.person.name.cmp(&b.person.name),
+    });
 
     if visits.is_empty() {
         println!("No one is checked in for {}", date_str);
@@ -94,9 +103,19 @@ async fn get_checked_in(client: &ApiClient, date: Option<String>) -> Result<(), 
     println!("Checked in for {} ({} people):", date_str, visits.len());
     for visit in visits {
         let name = &visit.person.name;
+        let checkin_time = visit
+            .created_at
+            .as_ref()
+            .map(|ts| ts.with_timezone(&Local).format("%H:%M").to_string());
         match &visit.notes {
-            Some(n) if !n.is_empty() => println!("  - {} ({})", name, n),
-            _ => println!("  - {}", name),
+            Some(n) if !n.is_empty() => match &checkin_time {
+                Some(t) => println!("  - {} [{}] ({})", name, t, n),
+                None => println!("  - {} ({})", name, n),
+            },
+            _ => match &checkin_time {
+                Some(t) => println!("  - {} [{}]", name, t),
+                None => println!("  - {}", name),
+            },
         }
     }
 

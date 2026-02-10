@@ -1,3 +1,4 @@
+use chrono::{DateTime, FixedOffset};
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 
@@ -14,6 +15,10 @@ pub struct HubVisit {
     pub date: String,
     #[serde(default)]
     pub notes: Option<String>,
+    #[serde(default)]
+    pub created_at: Option<DateTime<FixedOffset>>,
+    #[serde(default)]
+    pub updated_at: Option<DateTime<FixedOffset>>,
     pub person: VisitPerson,
 }
 
@@ -37,7 +42,8 @@ impl ApiClient {
     }
 
     pub async fn get_current_user(&self) -> Result<Profile, String> {
-        let response = self.client
+        let response = self
+            .client
             .get(format!("{}/profiles/me", API_BASE))
             .bearer_auth(&self.token)
             .send()
@@ -55,7 +61,8 @@ impl ApiClient {
     }
 
     pub async fn get_visit(&self, person_id: i64, date: &str) -> Result<Option<HubVisit>, String> {
-        let response = self.client
+        let response = self
+            .client
             .get(format!("{}/hub_visits/{}/{}", API_BASE, person_id, date))
             .bearer_auth(&self.token)
             .send()
@@ -79,7 +86,8 @@ impl ApiClient {
     }
 
     pub async fn get_visits(&self, date: &str) -> Result<Vec<HubVisit>, String> {
-        let response = self.client
+        let response = self
+            .client
             .get(format!("{}/hub_visits", API_BASE))
             .query(&[("date", date)])
             .bearer_auth(&self.token)
@@ -97,8 +105,14 @@ impl ApiClient {
             .map_err(|e| format!("Failed to parse response: {}", e))
     }
 
-    pub async fn create_or_update_visit(&self, person_id: i64, date: &str, notes: Option<&str>) -> Result<HubVisit, String> {
-        let mut request = self.client
+    pub async fn create_or_update_visit(
+        &self,
+        person_id: i64,
+        date: &str,
+        notes: Option<&str>,
+    ) -> Result<HubVisit, String> {
+        let mut request = self
+            .client
             .patch(format!("{}/hub_visits/{}/{}", API_BASE, person_id, date))
             .bearer_auth(&self.token);
 
@@ -122,7 +136,8 @@ impl ApiClient {
     }
 
     pub async fn delete_visit(&self, person_id: i64, date: &str) -> Result<(), String> {
-        let response = self.client
+        let response = self
+            .client
             .delete(format!("{}/hub_visits/{}/{}", API_BASE, person_id, date))
             .bearer_auth(&self.token)
             .send()
